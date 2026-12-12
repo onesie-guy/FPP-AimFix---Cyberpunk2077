@@ -1,8 +1,15 @@
+--[[ 
+    Hey!
+    If you're reading this then you for some reason decided to look through my code. Enjoy reading it I guess.
+    I'm really bad at adding comments but I tried to get into the habit of it for this project.
+]]
+
 --CoreVariables
-local Player = nil
-local DefaultConfig = {
-    Debounce = 0.5,
-    EQUIPMENT_EX_SLOTS  = {
+local Player = nil --Player Value starts nil to be added later on.
+local Shared = {EnableMod = true, GunOnly = false} --Core values used by my compatability patches to enable/disable this on based on tpp control
+local DefaultConfig = { --DefaultConfig holding all the default values
+    Debounce = 0.5, --The default vaue for the Holster Delay
+    EQUIPMENT_EX_SLOTS  = { --All equipment-Ex slots (these took awhile to write especially since I am terrible at spelling.)
     ["OutfitSlots.Head"] = true,
     ["OutfitSlots.Balaclava"] = true,
     ["OutfitSlots.Mask"] = true,
@@ -17,7 +24,7 @@ local DefaultConfig = {
     ["OutfitSlots.NecklaceTight"] = true,
     ["OutfitSlots.NecklaceShort"] = true,
     ["OutfitSlots.NecklaceLong"] = true,
-    ["OutfitSlots.TorsoUnder"] = true,
+    ["OutfitSlots.TorsoUnder"] = false,
     ["OutfitSlots.TorsoInner"] = false,
     ["OutfitSlots.TorsoMiddle"] = false,
     ["OutfitSlots.TorsoOuter"] = false,
@@ -59,19 +66,20 @@ local DefaultConfig = {
     ["OutfitSlots.BodyOuter"] = false
     }
 }
-local Config = {EQUIPMENT_EX_SLOTS = {}}
-local ACTIVE_CLOTHING = {} --StoredClothing
+local Config = {EQUIPMENT_EX_SLOTS = {}} --This is an empty config that gets populated with any saved config files when the mod loads.
+local ACTIVE_CLOTHING = {} --This is a basic table that hold the actively equipped items and what slot they're in before being unequipped upon drawing a weapon.
 
+--Basic variables that get used later on.
 local OverlayOpen = false
 local WeaponDrawn = false
 local AccessoriesActive = true
-local ManualOverride = false
+local ManualOverride = false --This determines whether or not to run the autmatic unequipping of clothing
 
 local Timer = 0
 local Curr = false
 
 --SavesConfiguration
-local function SaveConfig() --Simple function to save the config table
+local function SaveConfig() --Simple function to save the config table so any settings carry over to a new session
     local ConfigFile = io.open("Config.json", "w")
     
     if ConfigFile ~= nil then
@@ -82,13 +90,13 @@ local function SaveConfig() --Simple function to save the config table
 end
 
 --LoadConfiguration
-local function LoadConfig() --Another simple function to load the config table
+local function LoadConfig() --Another simple function to load the config table to ensure the settings carry
     local ConfigFile = io.open("Config.json", "r")
     if ConfigFile == nil then return end
     local fileContent = ConfigFile:read("*a")
     ConfigFile:close()
 
-    local Fine, LoadedData = pcall(json.decode, fileContent)
+    local Fine, LoadedData = pcall(json.decode, fileContent) --Why make sure your code actually works when you can just warp it in a pcall, am I right?
     if Fine and type(LoadedData) == "table" then
         
         if type(LoadedData.Debounce) == "number" then Config.Debounce = LoadedData.Debounce end
@@ -103,20 +111,19 @@ local function LoadConfig() --Another simple function to load the config table
 end
 
 --ResetsConfig
-local function ResetConfig(resetType) --Populates the config table and can be used to reset values to default.
+local function ResetConfig(resetType) --If one of the reset to default buttons get clicked this function runs
 
-    if resetType == "Debounce" or resetType == "Startup" then
-       Config.Debounce = DefaultConfig.Debounce
-
+    if resetType == "Debounce" or resetType == "Startup" then --This determines which button was clicked
+       Config.Debounce = DefaultConfig.Debounce --Replaces the saved debounce value with the default value from DefaultConfig
     end
 
-    if resetType == "Slots" or resetType == "Startup" then
-        for SlotName, Active in pairs(DefaultConfig.EQUIPMENT_EX_SLOTS) do
+    if resetType == "Slots" or resetType == "Startup" then --Determins which button was clicked
+        for SlotName, Active in pairs(DefaultConfig.EQUIPMENT_EX_SLOTS) do --This loops through all the equipment-Ex slots and changes their value to the default one
             Config.EQUIPMENT_EX_SLOTS[SlotName] = DefaultConfig.EQUIPMENT_EX_SLOTS[SlotName]
         end
     end
 
-    if resetType ~= "Startup" then
+    if resetType ~= "Startup" then --If this isn't running upon startup then it saves the config
         SaveConfig()
     end
 
@@ -124,8 +131,8 @@ end
 
 --OnInit Event
 registerForEvent('onInit', function() --Runs once the mod is loaded
-    ResetConfig("Startup")
-    LoadConfig()
+    ResetConfig("Startup") --This resets the config to the default value, populating the blank config
+    LoadConfig() --This loads any saved config is there is some
 
     --Prints that the game is loaded
     print("[FPP AimFix] Mod loaded Successfully!")
@@ -134,20 +141,21 @@ end)
 
 --OnDraw Event
 registerForEvent('onDraw', function()
-    if not OverlayOpen then return end --If CET window isn't open then ignore
+    if not OverlayOpen then return end --If CET window isn't open then ignore this whole section
 
     ImGui.SetNextWindowSize(500, 200, ImGuiCond.FirstUseEver) --Set starting size
     ImGui.SetNextWindowSizeConstraints(500, 200, 9999, 9999) --Set size contraints
     if ImGui.Begin("FPP Aim Fix") then --Creates window
 
+        --I'm too lazy to go line by line but most of this is just layout design of the CET window.
         ImGui.Text("Holster Delay")
         ImGui.Separator()
         ImGui.TextDisabled("Recommend keeping this at 0.5")
         ImGui.SetNextItemWidth(-1)
         Value, Used = ImGui.SliderFloat("##HolsterDelay", Config.Debounce, 0.0, 2.0, "%.2f") --Slider to determine the holster delay. (Me personally I'd keep it at about 0.5 but idk maybe some of you will want this feature?)
-        if Used == true then
-            Config.Debounce = Value
-            SaveConfig()
+        if Used == true then --Runs when the slider is being moved
+            Config.Debounce = Value --Changes the config's debounce value
+            SaveConfig() --Saves the new value
         end
 
         if ImGui.Button("Reset to Default##Debounce", -1, 50) then
@@ -161,14 +169,14 @@ registerForEvent('onDraw', function()
         ImGui.TextDisabled("By default it only hides head accessories.")
         ImGui.TextDisabled("WARNING: if you select to have more than the default slots get unequipped then please be aware that it can take some time for the game to update and re-equip them after holstering.")
 
-        if ImGui.Button("All On/Off", ImGui.GetContentRegionAvail() * 0.15, 50) then
-            Curr = not Curr
+        if ImGui.Button("All On/Off", ImGui.GetContentRegionAvail() * 0.15, 50) then --I added this button to make it easier to turn them all on or off easier
+            Curr = not Curr --This just changes the curr value to either true or false depending on how many time the button was clicked
 
-            for SlotName, Active in pairs(Config.EQUIPMENT_EX_SLOTS) do
+            for SlotName, Active in pairs(Config.EQUIPMENT_EX_SLOTS) do --Loops through the whole equipment-Ex slots and either sets them to true or false based on the curr value
                 Config.EQUIPMENT_EX_SLOTS[SlotName] = Curr
             end
 
-            SaveConfig()
+            SaveConfig() --Svaes the new values to the config
 
         end
         ImGui.SameLine()
@@ -179,11 +187,11 @@ registerForEvent('onDraw', function()
         ImGui.BeginChild("SlotList", 0, 0, true)
         local SortedSlots = {}
 
-        for SlotName,_ in pairs(Config.EQUIPMENT_EX_SLOTS) do
+        for SlotName,_ in pairs(Config.EQUIPMENT_EX_SLOTS) do --This goes and adds all the equipment-Ex slots to the sortedslots tabe above
             table.insert(SortedSlots, SlotName)
         end
 
-        local function CompareFunction(a,b)
+        local function CompareFunction(a,b) --A small function to order the slot checkboxes based on if they're enabled or not
             if Config.EQUIPMENT_EX_SLOTS[a] ~= Config.EQUIPMENT_EX_SLOTS[b] then
                 return Config.EQUIPMENT_EX_SLOTS[a]
             else
@@ -191,15 +199,15 @@ registerForEvent('onDraw', function()
             end
         end
         
-        table.sort(SortedSlots, CompareFunction)
+        table.sort(SortedSlots, CompareFunction) --Sorts the table with the new order
 
-        for _,SlotName in ipairs(SortedSlots) do --Loops through all Equipment-Ex slots add creates them a checkbox
+        for _,SlotName in ipairs(SortedSlots) do --Loops through all Equipment-Ex slots and creates them a checkbox
             local Active = Config.EQUIPMENT_EX_SLOTS[SlotName]
             Value, Used = ImGui.Checkbox(SlotName, Active)
 
-            if Used == true then
-                Config.EQUIPMENT_EX_SLOTS[SlotName] = Value --If checked or unchecked update the value in the array
-                SaveConfig()
+            if Used == true then --Runs when the state changed. (when the checkbox gets clicked)
+                Config.EQUIPMENT_EX_SLOTS[SlotName] = Value --Updates the config to the new value
+                SaveConfig() --Saves the config
             end
 
         end        
@@ -212,6 +220,7 @@ registerForEvent('onDraw', function()
 
 end)
 
+--These two function just check when the CET overlay is opened and changes he variable at the top of the script.
 registerForEvent('onOverlayOpen', function()
     OverlayOpen = true
 end)
@@ -221,70 +230,96 @@ registerForEvent('onOverlayClose', function()
 end)
 
 --HideAccessories Function
-local function HideAccessories() --When fired it wil hide accessories
+local function HideAccessories() --Upon firing this function it will...
 
-    for SlotName,Active in pairs(Config.EQUIPMENT_EX_SLOTS) do --Loops through all the Equipment-Ex slots
-        local ItemInSlot = Game.GetTransactionSystem():GetItemInSlot(Player, TweakDBID.new(SlotName)) --Grabs the item in the specified slot
+    for SlotName,Active in pairs(Config.EQUIPMENT_EX_SLOTS) do --Loops through all the Equipment-Ex slots grabbing the name of the slot and whether it is active or not
+        local ItemInSlot = Game.GetTransactionSystem():GetItemInSlot(Player, TweakDBID.new(SlotName)) --Gets the name of the item in the slot
         
-        if ItemInSlot ~= nil and Active == true then --If there is an item then continue
-            local ConvertedItemID = ItemInSlot:GetItemID() --The ID of the item in the slot
+        if ItemInSlot ~= nil and Active == true then --checks if the item actually exists and, if it does, checks if it is destined to be hidden or not based on config
+            local ConvertedItemID = ItemInSlot:GetItemID() --Gets the ID of the item
             local ReadableItemID = TDBID.ToStringDEBUG(ItemID.GetTDBID(ConvertedItemID)) --Convert the item ID to something actually readable
-            local StoredValue = {Slot = SlotName, Clothing = ReadableItemID} --Short table to store item's ID and active slot
+            local StoredValue = {Slot = SlotName, Clothing = ReadableItemID} --Short table to store item's ID and active slot to make it easier to pass later on
 
-            table.insert(ACTIVE_CLOTHING, StoredValue) --Inserts the table to be used when re-equipping
-            EquipmentEx.UnequipSlot(SlotName) --Unequips the slot
+            table.insert(ACTIVE_CLOTHING, StoredValue) --Adds the stored Value table created above to the ActiveClothing table near the top of the script.
+            EquipmentEx.UnequipSlot(SlotName) --Finally unequips the slot
 
         end
 
     end
 
-    AccessoriesActive = false
+    AccessoriesActive = false --Changes the value to false so the rest of the script knows the accessories are hidden
 
 end
 
 --ShowAccessories Function
-local function ShowAccessories() --When fired it will show accessories
+local function ShowAccessories() --Upon firing this function will...
 
-    for _,v in ipairs(ACTIVE_CLOTHING) do --Loops through and readds all the clothing to the correct slot
-        EquipmentEx.EquipItem(v.Clothing, v.Slot)
+    for _,v in ipairs(ACTIVE_CLOTHING) do --Loops through all the slots under the ActiveClothing table near the top of the script
+        EquipmentEx.EquipItem(v.Clothing, v.Slot) --Reequips the item using its name and the slot it was in before being unequipped
     end
 
-    ACTIVE_CLOTHING = {}
-    AccessoriesActive = true
+    ACTIVE_CLOTHING = {} --Resets the ActiveClothing table to be empty.
+    AccessoriesActive = true --Updates the value so the rest of the script knows clohting is being shown
 
 end
 
 --RegisterInput Event
-registerInput("ManualOverride_Accessories", "Manually Hide Accessories", function(keypress)
+registerInput("ManualOverride_Accessories", "Manually Hide Accessories", function(keypress) --Adds the manual override button
     
     if keypress then
-        ManualOverride = not ManualOverride --Sets to manualOverride to force a specific accessory state
+        ManualOverride = not ManualOverride --Sets to manualOverride to force hide the chosen accessories
     end
 
 end)
 
 --OnUpdate Event
-registerForEvent('onUpdate', function(delta)
-    Player = Game.GetPlayer()
-    if Player == nil then return end
-    WeaponDrawn = Game.GetActiveWeapon(Player) --Wether or not a weapon is drawn
+registerForEvent('onUpdate', function(delta) --Runs every frame
+    Player = Game.GetPlayer() --Updates the Player variable to the actual player now that they've loaded
+    if Player == nil then return end --Ends the function early if the player does not yet exist
+    WeaponDrawn = Game.GetActiveWeapon(Player) --This determines if a weapon is drawn or not
 
-    if not WeaponDrawn and not ManualOverride and not AccessoriesActive then --If no weapon is drawn and there is no accessories currently active, re add them all.
+    if not WeaponDrawn and not ManualOverride and not AccessoriesActive then --If no weapon is drawn and there is no accessories currently active, re-add them all.
         Timer = Timer + delta --Slight delay to prevent clothting filckering when switching weapon
-        if Timer >= Config.Debounce then
-            AccessoriesActive = true
-            Timer = 0
+        if Timer >= Config.Debounce then --Checks the current delay time against the sliderDelay value in the config
+            AccessoriesActive = true --Sets to true so the rest of the script knows clothing is being shown
+            Timer = 0 --Resets the timer to 0
 
-            ShowAccessories()
+            ShowAccessories() --Fires the function to re-equip accesories
         end
 
-    elseif WeaponDrawn or ManualOverride then --If weapon is drawn and there are accessories active then, unequip them.
-        Timer = 0
+    elseif (WeaponDrawn or ManualOverride) then --If weapon is drawn and there are accessories active then, unequip them.
+    
+        if Shared.EnableMod == true then
+            Timer = 0 --Sets timer to 0
 
-        if AccessoriesActive then
-            HideAccessories()
+            if AccessoriesActive then --Makes sure it only runs is accessories are active
+                HideAccessories() --Fires the function to hide the accessories
+            end 
+            
+        elseif Shared.EnableMod == false then
+
+            if Shared.GunOnly == true and not WeaponDrawn:IsMelee() then
+                Timer = 0 --Sets timer to 0
+
+                if AccessoriesActive then --Makes sure it only runs is accessories are active
+                    HideAccessories() --Fires the function to hide the accessories
+                end
+                
+            elseif Shared.GunOnly == true and WeaponDrawn:IsMelee() and not ManualOverride then
+                Timer = Timer + delta --Slight delay to prevent clothting filckering when switching weapon
+                if Timer >= Config.Debounce then --Checks the current delay time against the sliderDelay value in the config
+                    AccessoriesActive = true --Sets to true so the rest of the script knows clothing is being shown
+                    Timer = 0 --Resets the timer to 0
+
+                    ShowAccessories() --Fires the function to re-equip accesories
+                end
+
+            end
+
         end
 
     end
 
 end)
+
+return Shared
