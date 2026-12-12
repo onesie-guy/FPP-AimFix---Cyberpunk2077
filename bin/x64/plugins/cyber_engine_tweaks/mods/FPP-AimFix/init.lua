@@ -68,6 +68,8 @@ local DefaultConfig = { --DefaultConfig holding all the default values
 }
 local Config = {EQUIPMENT_EX_SLOTS = {}} --This is an empty config that gets populated with any saved config files when the mod loads.
 local ACTIVE_CLOTHING = {} --This is a basic table that hold the actively equipped items and what slot they're in before being unequipped upon drawing a weapon.
+local CurrBackpack = {} --A temporary table that gets populated with all of V's backpack items just before reequipping.
+local CleanupQueue = {} --A list of any items in V's stash that would have been duplicated upon reequipping.
 
 --Basic variables that get used later on.
 local OverlayOpen = false
@@ -76,7 +78,9 @@ local AccessoriesActive = true
 local ManualOverride = false --This determines whether or not to run the autmatic unequipping of clothing
 
 local Timer = 0
+local Timer2 = 0.05 --A short delay used to ensure the game spawns duplicate items before the script removes them after requipping.
 local Curr = false
+
 
 --SavesConfiguration
 local function SaveConfig() --Simple function to save the config table so any settings carry over to a new session
@@ -96,7 +100,7 @@ local function LoadConfig() --Another simple function to load the config table t
     local fileContent = ConfigFile:read("*a")
     ConfigFile:close()
 
-    local Fine, LoadedData = pcall(json.decode, fileContent) --Why make sure your code actually works when you can just warp it in a pcall, am I right?
+    local Fine, LoadedData = pcall(json.decode, fileContent) --Why make sure your code actually works when you can just wrap it in a pcall, am I right?
     if Fine and type(LoadedData) == "table" then
         
         if type(LoadedData.Debounce) == "number" then Config.Debounce = LoadedData.Debounce end
@@ -220,7 +224,7 @@ registerForEvent('onDraw', function()
 
 end)
 
---These two function just check when the CET overlay is opened and changes he variable at the top of the script.
+--These two function just check when the CET overlay is opened and changes the variable at the top of the script.
 registerForEvent('onOverlayOpen', function()
     OverlayOpen = true
 end)
@@ -253,9 +257,24 @@ end
 
 --ShowAccessories Function
 local function ShowAccessories() --Upon firing this function will...
+    local Retrieved, ItemList = Game.GetTransactionSystem():GetItemList(Player) --Retrieves V's backback items
+    CurrBackpack = {} --Resets CurrBackpack to be empty.
+
+    if Retrieved == true then --If it's able to retrieve the item list then...
+        for _,Item in ipairs(ItemList) do --Loop through all items inside V's backpack..
+            local ReadableItemID = TDBID.ToStringDEBUG(ItemID.GetTDBID(Item:GetID())) --Converts each item into a readable ID
+            CurrBackpack[ReadableItemID] = true --Adds the item to the CurrBackpack table.
+        end
+    end
 
     for _,v in ipairs(ACTIVE_CLOTHING) do --Loops through all the slots under the ActiveClothing table near the top of the script
         EquipmentEx.EquipItem(v.Clothing, v.Slot) --Reequips the item using its name and the slot it was in before being unequipped
+
+        if not CurrBackpack[v.Clothing] then --If the clothing item doesn't exists in the CurrBackup table then add it.
+            CleanupQueue[v.Clothing] = true
+            Timer2 = 0 --Resets short delay timer to ensure duplicate items have time to load.
+        end
+
     end
 
     ACTIVE_CLOTHING = {} --Resets the ActiveClothing table to be empty.
@@ -277,6 +296,23 @@ registerForEvent('onUpdate', function(delta) --Runs every frame
     Player = Game.GetPlayer() --Updates the Player variable to the actual player now that they've loaded
     if Player == nil then return end --Ends the function early if the player does not yet exist
     WeaponDrawn = Game.GetActiveWeapon(Player) --This determines if a weapon is drawn or not
+
+    if next(CleanupQueue) ~= nil then Timer2 = Timer2 + delta end --If the cleanupQueue table isn't empty then continue the timer.
+    if Timer2 >= 0.05 and next(CleanupQueue) ~= nil then --Once the timer hits 0.05 and the cleanupQueue table isn't empty...
+        local Retrieved, List = Game.GetTransactionSystem():GetItemList(Player) --Retrvieves V's current backpack
+        Timer2 = 0 --Resets the timer
+
+        if Retrieved == true then --If the backpack was able to retrieved then...
+            for _,Item in ipairs(List) do --Loop through every item in the backpack.
+                local ReadableItemID = TDBID.ToStringDEBUG(ItemID.GetTDBID(Item:GetID())) --Convert the item into a readable ID
+                if CleanupQueue[ReadableItemID] then --Check if the item is inside the cleanupQueue. If it is then it was a duplicated item that came from the stash.
+                    Game.GetTransactionSystem():RemoveItem(Player, Item:GetID(), 1) --Remove the duplicate item from the backpack.
+                    CleanupQueue[ReadableItemID] = nil --Remove the item from the cleanupQueue table.
+                end
+            end
+        end
+
+    end
 
     if not WeaponDrawn and not ManualOverride and not AccessoriesActive then --If no weapon is drawn and there is no accessories currently active, re-add them all.
         Timer = Timer + delta --Slight delay to prevent clothting filckering when switching weapon
