@@ -6,9 +6,10 @@
 
 --CoreVariables
 local Player = nil --Player Value starts nil to be added later on.
-local Shared = {EnableMod = true, GunOnly = false} --Core values used by my compatability patches to enable/disable this on based on tpp control
+local Shared = {EnableMod = true, GunOnly = false, InVehicle = false} --Core values used by my compatibility patches to enable/disable this on based on tpp control
 local DefaultConfig = { --DefaultConfig holding all the default values
     Debounce = 0.5, --The default vaue for the Holster Delay
+    VehicleConfig = {["HideInVehicle"] = true, ["HideInFPPOnly"] = true}, --Configs for vehicle use
     EQUIPMENT_EX_SLOTS  = { --All equipment-Ex slots (these took awhile to write especially since I am terrible at spelling.)
     ["OutfitSlots.Head"] = true,
     ["OutfitSlots.Balaclava"] = true,
@@ -66,7 +67,7 @@ local DefaultConfig = { --DefaultConfig holding all the default values
     ["OutfitSlots.BodyOuter"] = false
     }
 }
-local Config = {EQUIPMENT_EX_SLOTS = {}} --This is an empty config that gets populated with any saved config files when the mod loads.
+local Config = {VehicleConfig = {}, EQUIPMENT_EX_SLOTS = {}} --This is an empty config that gets populated with any saved config files when the mod loads.
 local ACTIVE_CLOTHING = {} --This is a basic table that hold the actively equipped items and what slot they're in before being unequipped upon drawing a weapon.
 local CurrBackpack = {} --A temporary table that gets populated with all of V's backpack items just before reequipping.
 local CleanupQueue = {} --A list of any items in V's stash that would have been duplicated upon reequipping.
@@ -104,6 +105,11 @@ local function LoadConfig() --Another simple function to load the config table t
     if Fine and type(LoadedData) == "table" then
         
         if type(LoadedData.Debounce) == "number" then Config.Debounce = LoadedData.Debounce end
+        if type(LoadedData.VehicleConfig) == "table" then
+            for Setting,Active in pairs(LoadedData.VehicleConfig) do
+                Config.VehicleConfig[Setting] = Active
+            end
+        end
         if type(LoadedData.EQUIPMENT_EX_SLOTS) == "table" then
             for SlotName,Active in pairs(LoadedData.EQUIPMENT_EX_SLOTS) do
                 Config.EQUIPMENT_EX_SLOTS[SlotName] = Active
@@ -121,8 +127,14 @@ local function ResetConfig(resetType) --If one of the reset to default buttons g
        Config.Debounce = DefaultConfig.Debounce --Replaces the saved debounce value with the default value from DefaultConfig
     end
 
-    if resetType == "Slots" or resetType == "Startup" then --Determins which button was clicked
-        for SlotName, Active in pairs(DefaultConfig.EQUIPMENT_EX_SLOTS) do --This loops through all the equipment-Ex slots and changes their value to the default one
+    if resetType == "VehicleConfig" or resetType == "Startup" then --Determines which button was clicked
+        for Setting,_ in pairs(DefaultConfig.VehicleConfig) do --This loops through any VehicleConfig settings and changes the values to the default ones
+            Config.VehicleConfig[Setting] = DefaultConfig.VehicleConfig[Setting]
+        end
+    end
+
+    if resetType == "Slots" or resetType == "Startup" then --Determines which button was clicked
+        for SlotName,_ in pairs(DefaultConfig.EQUIPMENT_EX_SLOTS) do --This loops through all the equipment-Ex slots and changes their value to the default one
             Config.EQUIPMENT_EX_SLOTS[SlotName] = DefaultConfig.EQUIPMENT_EX_SLOTS[SlotName]
         end
     end
@@ -166,6 +178,25 @@ registerForEvent('onDraw', function()
             ResetConfig("Debounce")
         end
 
+        ImGui.Dummy(0, 15)
+
+        ImGui.Text("Vehicle Preferences")
+        ImGui.Separator()
+
+        Value, Used = ImGui.Checkbox("Hide In Vehicles", Config.VehicleConfig.HideInVehicle)
+        if Used == true then --Runs when the state changed. (when the checkbox gets clicked)
+            Config.VehicleConfig.HideInVehicle = Value --Updates the config to the new value
+            SaveConfig() --Saves the config
+        end
+
+        if Config.VehicleConfig.HideInVehicle == true then --Hides the option for 'Only in FPP' if the main vehicle option is disabled. No point keeping it around if it's useless
+            Value, Used = ImGui.Checkbox("Hide only in FPP", Config.VehicleConfig.HideInFPPOnly)
+            if Used == true then --Runs when the state changed. (when the checkbox gets clicked)
+                Config.VehicleConfig.HideInFPPOnly = Value --Updates the config to the new value
+                SaveConfig() --Saves the config
+            end
+        end
+        
         ImGui.Dummy(0, 15)
 
         ImGui.Text("Customise Slots")
@@ -292,11 +323,14 @@ registerInput("ManualOverride_Accessories", "Manually Hide Accessories", functio
 end)
 
 --OnUpdate Event
-registerForEvent('onUpdate', function(delta) --Runs every frame
+registerForEvent('onUpdate', function(delta) --Runs evry frame
     Player = Game.GetPlayer() --Updates the Player variable to the actual player now that they've loaded
     if Player == nil then return end --Ends the function early if the player does not yet exist
-    WeaponDrawn = Game.GetActiveWeapon(Player) --This determines if a weapon is drawn or not
 
+    WeaponDrawn = Game.GetActiveWeapon(Player) --This determines if a weapon is drawn or not
+    Shared.InVehicle = VehicleComponent.IsMountedToVehicle(Player) --This determines if V is in a vehicle or not
+
+    --CleanupLogic to prevent duplicated stah items
     if next(CleanupQueue) ~= nil then Timer2 = Timer2 + delta end --If the cleanupQueue table isn't empty then continue the timer.
     if Timer2 >= 0.05 and next(CleanupQueue) ~= nil then --Once the timer hits 0.05 and the cleanupQueue table isn't empty...
         local Retrieved, List = Game.GetTransactionSystem():GetItemList(Player) --Retrvieves V's current backpack
@@ -314,41 +348,84 @@ registerForEvent('onUpdate', function(delta) --Runs every frame
 
     end
 
-    if not WeaponDrawn and not ManualOverride and not AccessoriesActive then --If no weapon is drawn and there is no accessories currently active, re-add them all.
-        Timer = Timer + delta --Slight delay to prevent clothting filckering when switching weapon
-        if Timer >= Config.Debounce then --Checks the current delay time against the sliderDelay value in the config
-            AccessoriesActive = true --Sets to true so the rest of the script knows clothing is being shown
-            Timer = 0 --Resets the timer to 0
+    --Hide/ShowAccessories Logic
+    if Shared.InVehicle == false then --If V isn't in a vehicle then just run the code as usual
 
-            ShowAccessories() --Fires the function to re-equip accesories
-        end
+        if not WeaponDrawn and not ManualOverride and not AccessoriesActive then --Makes sure all triggers aren't true
+            Timer = Timer + delta --Slight delay to prevent clothting filckering when switching weapon
 
-    elseif (WeaponDrawn or ManualOverride) then --If weapon is drawn and there are accessories active then, unequip them.
-    
-        if Shared.EnableMod == true then
-            Timer = 0 --Sets timer to 0
+            if Timer >= Config.Debounce then --Checks the current delay time against the sliderDelay value in the config
+                AccessoriesActive = true --Sets to true so the rest of the script knows clothing is being shown
+                Timer = 0 --Resets the timer to 0
+                ShowAccessories() --Fires the function to re-equip accesories
+            end
 
-            if AccessoriesActive then --Makes sure it only runs is accessories are active
-                HideAccessories() --Fires the function to hide the accessories
-            end 
-            
-        elseif Shared.EnableMod == false then
+        elseif (WeaponDrawn or ManualOverride) then
 
-            if Shared.GunOnly == true and not WeaponDrawn:IsMelee() then
+            if Shared.EnableMod == true then
                 Timer = 0 --Sets timer to 0
 
                 if AccessoriesActive then --Makes sure it only runs is accessories are active
                     HideAccessories() --Fires the function to hide the accessories
                 end
-                
-            elseif Shared.GunOnly == true and WeaponDrawn:IsMelee() and not ManualOverride then
-                Timer = Timer + delta --Slight delay to prevent clothting filckering when switching weapon
-                if Timer >= Config.Debounce then --Checks the current delay time against the sliderDelay value in the config
-                    AccessoriesActive = true --Sets to true so the rest of the script knows clothing is being shown
-                    Timer = 0 --Resets the timer to 0
+            
+            elseif Shared.EnableMod == false then
 
-                    ShowAccessories() --Fires the function to re-equip accesories
+                if Shared.GunOnly == true and not WeaponDrawn:IsMelee() then
+                    Timer = 0 --Sets timer to 0
+
+                    if AccessoriesActive then --Makes sure it only runs is accessories are active
+                        HideAccessories() --Fires the function to hide the accessories
+                    end
+                    
+                elseif Shared.GunOnly == true and WeaponDrawn:IsMelee() and not ManualOverride then
+                    Timer = Timer + delta --Slight delay to prevent clothting filckering when switching weapon
+                    if Timer >= Config.Debounce then --Checks the current delay time against the sliderDelay value in the config
+                        AccessoriesActive = true --Sets to true so the rest of the script knows clothing is being shown
+                        Timer = 0 --Resets the timer to 0
+
+                        ShowAccessories() --Fires the function to re-equip accesories
+                    end
+
                 end
+
+            end
+
+        end
+
+    elseif Shared.InVehicle == true then --If V is in a vehicle then...
+        local Vehicle = Game.GetMountedVehicle(Player) --Grabs the current vehicle V is in
+        if Vehicle == nil then return end --If there is not vehicle then assume V isn't inside a vehicle and don't do anything
+
+        local CurrPerspective =  Vehicle:GetCameraManager():GetActivePerspective() --Grabs the current camera perspective in the vehicle
+        local Perspective = tostring(CurrPerspective):match(":%s*(%a+)%s*%((%d+)%)") --Imma be honest. I don't know what half these symbols do I had to look this up. Essentially it cuts down the string returned by CurrPerspective to be just the 'FPP, TPPClose, TPPFar, etc' and the folwing number
+
+        if Perspective == "FPP" and Config.VehicleConfig.HideInVehicle == true then --If they're in first person and they want to hide accessories in vehicles then...
+            Timer = 0 --Reset the delay timer to 0. Not really needed but to be safe I added it.
+
+            if AccessoriesActive then --Aslong as accessories aren't already hidden then hide them.
+                HideAccessories()
+            end
+
+        elseif Perspective ~= nil then --If they aren't in first person we can assume they're in third person. So...
+            
+            if Config.VehicleConfig.HideInVehicle == true then --Check if they want to hide accessories in a vehicle.
+                
+                if Config.VehicleConfig.HideInFPPOnly == true and not AccessoriesActive and not ManualOverride then --If they only want to hide them in FPP and they aren't already hidden and also aren't hidden manually then...
+                    AccessoriesActive = true
+                    ShowAccessories() --Show accessories
+
+                elseif Config.VehicleConfig.HideInFPPOnly == false or ManualOverride then --If they want to hide accessories both in FPP and TPP then...
+                    
+                    if AccessoriesActive then --Hide accessories
+                        HideAccessories()
+                    end
+
+                end
+            
+            elseif Config.VehicleConfig.HideInVehicle == false and not AccessoriesActive and not ManualOverride then --If they don't want to hide accessories in vehicles and accessories are currently hidden and they aren't manually hidden then...
+                AccessoriesActive = true
+                ShowAccessories() --Show accessories
 
             end
 
