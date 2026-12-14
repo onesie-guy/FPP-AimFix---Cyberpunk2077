@@ -43,7 +43,7 @@ Here are two ways to install this mod after installing the requirements above:
 ## Compatibility
 * **Game Versions:** Built and tested on 2.5 with the latest version of Equipment-Ex and CET. Older versions remain untested, and as of 12/12/2026 2.51 is also untested while requirements update.
 * **Other Mods:** I have a pretty extensive modlist and found 0 issues. It may conflict with mods that change outfit while a weapon is drawn so keep that in mind.
-* **TPP mods:** As of V1.1 it has the ability to be compatible with TPP mods that allow TPP while a weapon is drawn. Currently it only works with [Complete Third Person Overhaul (CTO)](https://www.nexusmods.com/cyberpunk2077/mods/38266) so long as you install the patch from the `OptionalPatches` folder or from nexus.
+* **TPP mods:** As of V1.1 it has the ability to be compatible with TPP mods that allow TPP while a weapon is drawn. Currently it only works with [Complete Third Person Overhaul (CTO)](https://www.nexusmods.com/cyberpunk2077/mods/38266) so long as you install the patch from the `OptionalPatches` folder or from nexus. More can be added upon request.
 
 
 ## Permissions
