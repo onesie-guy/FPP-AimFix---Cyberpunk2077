@@ -83,6 +83,8 @@ local Timer2 = 0.05 --A short delay used to ensure the game spawns duplicate ite
 local Curr = false
 
 
+
+
 --SavesConfiguration
 local function SaveConfig() --Simple function to save the config table so any settings carry over to a new session
     local ConfigFile = io.open("Config.json", "w")
@@ -144,6 +146,58 @@ local function ResetConfig(resetType) --If one of the reset to default buttons g
     end
 
 end
+
+--HideAccessories Function
+local function HideAccessories() --Upon firing this function it will...
+
+    for SlotName,Active in pairs(Config.EQUIPMENT_EX_SLOTS) do --Loops through all the Equipment-Ex slots grabbing the name of the slot and whether it is active or not
+        local ItemInSlot = Game.GetTransactionSystem():GetItemInSlot(Player, TweakDBID.new(SlotName)) --Gets the name of the item in the slot
+        
+        if ItemInSlot ~= nil and Active == true then --checks if the item actually exists and, if it does, checks if it is destined to be hidden or not based on config
+            local ConvertedItemID = ItemInSlot:GetItemID() --Gets the ID of the item
+            local ReadableItemID = TDBID.ToStringDEBUG(ItemID.GetTDBID(ConvertedItemID)) --Convert the item ID to something actually readable
+            local StoredValue = {Slot = SlotName, Clothing = ReadableItemID} --Short table to store item's ID and active slot to make it easier to pass later on
+
+            table.insert(ACTIVE_CLOTHING, StoredValue) --Adds the stored Value table created above to the ActiveClothing table near the top of the script.
+            EquipmentEx.UnequipSlot(SlotName) --Finally unequips the slot
+
+        end
+
+    end
+
+    AccessoriesActive = false --Changes the value to false so the rest of the script knows the accessories are hidden
+
+end
+
+--ShowAccessories Function
+local function ShowAccessories() --Upon firing this function will...
+    local Retrieved, ItemList = Game.GetTransactionSystem():GetItemList(Player) --Retrieves V's backback items
+    CurrBackpack = {} --Resets CurrBackpack to be empty.
+
+    if Retrieved == true then --If it's able to retrieve the item list then...
+        for _,Item in ipairs(ItemList) do --Loop through all items inside V's backpack..
+            local ReadableItemID = TDBID.ToStringDEBUG(ItemID.GetTDBID(Item:GetID())) --Converts each item into a readable ID
+            CurrBackpack[ReadableItemID] = true --Adds the item to the CurrBackpack table.
+        end
+    end
+
+    for _,v in ipairs(ACTIVE_CLOTHING) do --Loops through all the slots under the ActiveClothing table near the top of the script
+        EquipmentEx.EquipItem(v.Clothing, v.Slot) --Reequips the item using its name and the slot it was in before being unequipped
+
+        if not CurrBackpack[v.Clothing] then --If the clothing item doesn't exists in the CurrBackup table then add it.
+            CleanupQueue[v.Clothing] = true
+            Timer2 = 0 --Resets short delay timer to ensure duplicate items have time to load.
+        end
+
+    end
+
+    ACTIVE_CLOTHING = {} --Resets the ActiveClothing table to be empty.
+    AccessoriesActive = true --Updates the value so the rest of the script knows clohting is being shown
+
+end
+
+
+
 
 --OnInit Event
 registerForEvent('onInit', function() --Runs once the mod is loaded
@@ -264,55 +318,6 @@ registerForEvent('onOverlayClose', function()
     OverlayOpen = false
 end)
 
---HideAccessories Function
-local function HideAccessories() --Upon firing this function it will...
-
-    for SlotName,Active in pairs(Config.EQUIPMENT_EX_SLOTS) do --Loops through all the Equipment-Ex slots grabbing the name of the slot and whether it is active or not
-        local ItemInSlot = Game.GetTransactionSystem():GetItemInSlot(Player, TweakDBID.new(SlotName)) --Gets the name of the item in the slot
-        
-        if ItemInSlot ~= nil and Active == true then --checks if the item actually exists and, if it does, checks if it is destined to be hidden or not based on config
-            local ConvertedItemID = ItemInSlot:GetItemID() --Gets the ID of the item
-            local ReadableItemID = TDBID.ToStringDEBUG(ItemID.GetTDBID(ConvertedItemID)) --Convert the item ID to something actually readable
-            local StoredValue = {Slot = SlotName, Clothing = ReadableItemID} --Short table to store item's ID and active slot to make it easier to pass later on
-
-            table.insert(ACTIVE_CLOTHING, StoredValue) --Adds the stored Value table created above to the ActiveClothing table near the top of the script.
-            EquipmentEx.UnequipSlot(SlotName) --Finally unequips the slot
-
-        end
-
-    end
-
-    AccessoriesActive = false --Changes the value to false so the rest of the script knows the accessories are hidden
-
-end
-
---ShowAccessories Function
-local function ShowAccessories() --Upon firing this function will...
-    local Retrieved, ItemList = Game.GetTransactionSystem():GetItemList(Player) --Retrieves V's backback items
-    CurrBackpack = {} --Resets CurrBackpack to be empty.
-
-    if Retrieved == true then --If it's able to retrieve the item list then...
-        for _,Item in ipairs(ItemList) do --Loop through all items inside V's backpack..
-            local ReadableItemID = TDBID.ToStringDEBUG(ItemID.GetTDBID(Item:GetID())) --Converts each item into a readable ID
-            CurrBackpack[ReadableItemID] = true --Adds the item to the CurrBackpack table.
-        end
-    end
-
-    for _,v in ipairs(ACTIVE_CLOTHING) do --Loops through all the slots under the ActiveClothing table near the top of the script
-        EquipmentEx.EquipItem(v.Clothing, v.Slot) --Reequips the item using its name and the slot it was in before being unequipped
-
-        if not CurrBackpack[v.Clothing] then --If the clothing item doesn't exists in the CurrBackup table then add it.
-            CleanupQueue[v.Clothing] = true
-            Timer2 = 0 --Resets short delay timer to ensure duplicate items have time to load.
-        end
-
-    end
-
-    ACTIVE_CLOTHING = {} --Resets the ActiveClothing table to be empty.
-    AccessoriesActive = true --Updates the value so the rest of the script knows clohting is being shown
-
-end
-
 --RegisterInput Event
 registerInput("ManualOverride_Accessories", "Manually Hide Accessories", function(keypress) --Adds the manual override button
     
@@ -400,7 +405,7 @@ registerForEvent('onUpdate', function(delta) --Runs evry frame
         local CurrPerspective =  Vehicle:GetCameraManager():GetActivePerspective() --Grabs the current camera perspective in the vehicle
         local Perspective = tostring(CurrPerspective):match(":%s*(%a+)%s*%((%d+)%)") --Imma be honest. I don't know what half these symbols do I had to look this up. Essentially it cuts down the string returned by CurrPerspective to be just the 'FPP, TPPClose, TPPFar, etc' and the folwing number
 
-        if Perspective == "FPP" and Config.VehicleConfig.HideInVehicle == true then --If they're in first person and they want to hide accessories in vehicles then...
+        if Perspective == "FPP" and (Config.VehicleConfig.HideInVehicle == true or ManualOverride) then --If they're in first person and they want to hide accessories in vehicles then...
             Timer = 0 --Reset the delay timer to 0. Not really needed but to be safe I added it.
 
             if AccessoriesActive then --Aslong as accessories aren't already hidden then hide them.
@@ -426,6 +431,12 @@ registerForEvent('onUpdate', function(delta) --Runs evry frame
             elseif Config.VehicleConfig.HideInVehicle == false and not AccessoriesActive and not ManualOverride then --If they don't want to hide accessories in vehicles and accessories are currently hidden and they aren't manually hidden then...
                 AccessoriesActive = true
                 ShowAccessories() --Show accessories
+
+            elseif Config.VehicleConfig.HideInVehicle == false and ManualOverride then
+
+                if AccessoriesActive then --Hide accessories
+                    HideAccessories()
+                end
 
             end
 
